@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio Journal</title>
+<style>
+:root{color-scheme:light;--ink:#182941;--muted:#526479;--line:#dbe3ee;--accent:#274d83;background:#edf2f8;color:var(--ink);font:17px system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}header{background:#172e4c;color:white;padding:20px max(20px,calc((100% - 1040px)/2));display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{font:600 27px Georgia,serif;white-space:nowrap}nav{display:flex;gap:4px;flex-wrap:wrap}button,input,textarea,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);padding:9px 14px;min-height:44px}
+nav button{border-color:transparent;background:transparent;color:white}nav button[aria-current]{background:#365579}
+main{max-width:1080px;margin:auto;padding:40px 20px}h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:clamp(35px,5vw,58px);margin:0 0 12px}h2{font-size:29px;margin:0 0 12px}p{line-height:1.55}.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:25px;margin-bottom:18px}.morning{border-top:5px solid #ae783c}.evening{border-top:5px solid #6685b3}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}label{display:block;font-weight:600;margin:16px 0 5px}
+textarea,input,select{width:100%;color:var(--ink);border:1px solid #94a6bd;border-radius:8px;background:white;padding:10px}textarea{min-height:88px;resize:vertical}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>label{flex:1;min-width:130px}.actions{margin-top:18px}
+.callout{background:#e6eef9;border-radius:8px;padding:12px 16px;white-space:pre-wrap}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:18px}.calendar>*{text-align:center}.calendar button{padding:4px}.calendar .marked{background:#d7e6fb;border-color:#819cc0}.calendar .selected{outline:2px solid var(--accent)}.entry{white-space:pre-wrap;overflow-wrap:anywhere}#status{min-height:1.5em;color:#294f72;margin:0 0 10px}footer{margin-top:15px;color:var(--muted);font-size:.88rem}a{color:#264d85}button:focus-visible,a:focus-visible{outline:3px solid #bd7a32;outline-offset:3px}
+@media(max-width:620px){main{padding-top:25px}.grid{grid-template-columns:1fr;gap:0}.panel{padding:17px}nav button{padding:7px 10px}}
+</style>
+<header><span class="brand">Studio Journal</span><nav aria-label="Journal views">
+<button data-view="day">Day</button><button data-view="calendar">Calendar</button><button data-view="reports">Reports</button><button data-view="settings">Settings</button>
+</nav></header>
+<main><p id="status" role="status"></p><section id="view"></section><footer>Entries are saved in this browser. Use Settings to download a backup.</footer></main>
+<script id="journal-core">
+const phases = ['morning', 'evening'];
+const fields = ['main', 'detail', 'next', 'link', 'prompt', 'question'];
+const empty = () => ({version: 1, entries: [], prompts: {morning: '', evening: ''}});
+const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+  .map((part, index) => String(part).padStart(index ? 2 : 4, '0')).join('-');
+const dateObject = day => new Date(day + 'T12:00:00');
+function shift(day, offset) {
+  const date = dateObject(day);
+  date.setDate(date.getDate() + offset);
+  return dayKey(date);
+}
+const validDate = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && dayKey(dateObject(day)) === day;
+const entryKey = entry => entry.date + '/' + entry.phase;
+function context(entries, date, phase) {
+  const morning = entries.find(entry => entry.date === date && entry.phase === 'morning');
+  if (phase === 'evening' && morning?.main) return morning;
+  return entries.filter(entry => entry.date < date && entry.date >= shift(date, -14) && entry.next.trim())
+    .sort((first, second) => second.date.localeCompare(first.date)
+      || phases.indexOf(second.phase) - phases.indexOf(first.phase))[0];
+}
+function restore(raw) {
+  const data = JSON.parse(raw);
+  if (data?.version !== 1 || !Array.isArray(data.entries)
+      || !phases.every(phase => typeof data.prompts?.[phase] === 'string')) throw Error('Choose a Studio Journal JSON backup.');
+  const keys = new Set();
+  for (const entry of data.entries) {
+    if (!validDate(entry?.date) || !phases.includes(entry.phase) || !fields.every(field => typeof entry[field] === 'string')
+        || keys.has(entryKey(entry))) throw Error('The backup contains an invalid or duplicate entry.');
+    keys.add(entryKey(entry));
+  }
+  return data;
+}
+const initialCapital = text => text[0].toUpperCase() + text.slice(1);
+function report(entries, start, end, phase) {
+  const rows = entries.filter(entry => entry.date >= start && entry.date <= end && (!phase || phase === entry.phase))
+    .sort((first, second) => first.date.localeCompare(second.date)
+      || phases.indexOf(first.phase) - phases.indexOf(second.phase));
+  return rows.map(entry => [
+    '## ' + entry.date + ' · ' + initialCapital(entry.phase),
+    entry.question && '**Question**\n\n' + entry.question,
+    entry.main,
+    entry.detail && '**Notes**\n\n' + entry.detail,
+    entry.next && '**Carry forward**\n\n' + entry.next,
+    entry.link && '**Reference**\n\n' + entry.link,
+    entry.prompt && '**' + (entry.customPrompt || 'Personal prompt') + '**\n\n' + entry.prompt
+  ].filter(Boolean).join('\n\n')).join('\n\n');
+}
+</script>
+<script>
+const storageKey = 'studio-journal:v1';
+const view = document.querySelector('#view');
+const status = document.querySelector('#status');
+const nav = [...document.querySelectorAll('nav button')];
+const today = () => dayKey(new Date());
+let selected = today();
+let month = selected.slice(0,7);
+let active = 'day';
+let data = empty();
+let storageReadable = true;
+try {
+  const raw = localStorage.getItem(storageKey);
+  if (raw) data = restore(raw);
+} catch {
+  storageReadable = false;
+  status.textContent = 'Journal storage could not be read. Saving is disabled to protect existing entries.';
+}
+function save(candidate) {
+  if (!storageReadable) return false;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(candidate));
+    data = candidate;
+    return true;
+  } catch {
+    status.textContent = 'The browser could not save the journal. Keep this page open and copy your changes.';
+    return false;
+  }
+}
+const formatDate = (date, options) => dateObject(date).toLocaleDateString('en-GB', options);
+const fullDate = date => formatDate(date, {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const current = phase => data.entries.find(entry => entry.date === selected && entry.phase === phase);
+function display(name, message = '') {
+  active = name;
+  status.textContent = storageReadable ? message : 'Journal storage is unavailable. Saving is disabled.';
+  nav.forEach(button => button.toggleAttribute('aria-current', button.dataset.view === active));
+  nav.find(button => button.dataset.view === active).setAttribute('aria-current','page');
+  ({day, calendar, reports, settings})[name]();
+}
+function day() {
+  view.innerHTML = '<h1>' + fullDate(selected) + '</h1><div class="row"><button id="today">Today</button><button id="browse">Choose a date</button></div><div class="grid">'
+    + phases.map(phase => {
+      const entry = current(phase);
+      const phaseName = initialCapital(phase);
+      return '<article class="panel ' + phase + '"><h2>' + phaseName + '</h2><p class="entry">'
+        + escapeHtml(entry?.main || (phase === 'morning' ? 'Set your direction for the day.' : 'Record what happened and where to resume.'))
+        + '</p><button class="primary" data-phase="' + phase + '">' + (entry ? 'Read or edit' : 'Write') + ' ' + phase + ' entry</button></article>';
+    }).join('') + '</div>';
+  view.querySelector('#today').onclick = () => { selected = today(); display('day'); };
+  view.querySelector('#browse').onclick = () => { month = selected.slice(0,7); display('calendar'); };
+  view.querySelectorAll('[data-phase]').forEach(button => button.onclick = () => editor(button.dataset.phase));
+}
+function editor(phase) {
+  const previous = current(phase);
+  const earlier = context(data.entries, selected, phase);
+  const follow = earlier && (earlier.date === selected ? earlier.main : earlier.next);
+  const question = previous?.question || (phase === 'morning'
+    ? (follow ? 'What would move this forward?\n' + follow : 'What matters most to work on today?')
+    : (follow ? 'What happened with this plan or next step?\n' + follow : 'What happened today, and what did you learn?'));
+  const personal = previous?.customPrompt ?? data.prompts[phase];
+  const textArea = (name, label, required = '') => '<label for="' + name + '">' + escapeHtml(label) + '</label><textarea id="' + name + '" name="' + name + '" ' + required + '>' + escapeHtml(previous?.[name] || '') + '</textarea>';
+  view.innerHTML = '<h1>' + initialCapital(phase) + ' check-in</h1><p class="muted">' + fullDate(selected)
+    + '</p><form class="panel"><p class="callout">' + escapeHtml(question) + '</p>'
+    + textArea('main','Your answer','required') + textArea('detail','Notes or decisions')
+    + textArea('next','Carry forward') + '<label for="link">File name or link</label><input id="link" name="link" value="' + escapeHtml(previous?.link || '') + '">'
+    + (personal ? textArea('prompt',personal) : '')
+    + '<div class="row actions"><button class="primary">Save entry</button><button type="button" id="back">Cancel</button></div></form>';
+  view.querySelector('#back').onclick = () => display('day');
+  view.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const main = form.get('main').trim();
+    if (!main) { status.textContent = 'Enter a short answer before saving.'; return; }
+    const entry = {date:selected, phase, question, customPrompt:personal, main,
+      detail:form.get('detail').trim(), next:form.get('next').trim(), link:form.get('link').trim(), prompt:(form.get('prompt') ?? previous?.prompt ?? '').trim()};
+    const entries = data.entries.filter(row => entryKey(row) !== entryKey(entry)).concat(entry);
+    if (save({...data, entries})) display('day', 'Entry saved.');
+  };
+}
+function calendar() {
+  const first = dateObject(month + '-01');
+  const blanks = (first.getDay() + 6) % 7;
+  const days = new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
+  view.innerHTML = '<h1>Calendar</h1><section class="panel"><div class="row"><button data-offset="-1" aria-label="Previous month">←</button><h2>'
+    + formatDate(month + '-01', {month:'long',year:'numeric'})
+    + '</h2><button data-offset="1" aria-label="Next month">→</button></div><div class="calendar">'
+    + ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(label => '<span>' + label + '</span>').join('')
+    + '<span></span>'.repeat(blanks)
+    + Array.from({length: days}, (_, index) => {
+      const date = month + '-' + String(index + 1).padStart(2,'0');
+      const count = data.entries.filter(entry => entry.date === date).length;
+      return '<button data-date="' + date + '" class="' + (count ? 'marked ' : '') + (date === selected ? 'selected' : '')
+        + '" aria-label="' + fullDate(date) + (count ? ', ' + count + (count === 1 ? ' entry' : ' entries') : '') + '">' + (index + 1) + '</button>';
+    }).join('') + '</div><p class="muted">Highlighted dates have journal entries.</p></section>';
+  view.querySelectorAll('[data-offset]').forEach(button => button.onclick = () => {
+    const next = new Date(first.getFullYear(), first.getMonth()+Number(button.dataset.offset), 1, 12);
+    month = dayKey(next).slice(0,7);
+    calendar();
+  });
+  view.querySelectorAll('[data-date]').forEach(button => button.onclick = () => { selected = button.dataset.date; display('day'); });
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text],{type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+function reports() {
+  view.innerHTML = '<h1>Reports</h1><form class="panel"><div class="row"><label>From<input name="start" type="date" required value="' + shift(today(),-6)
+    + '"></label><label>To<input name="end" type="date" required value="' + today()
+    + '"></label><label>Entries<select name="phase"><option value="">Morning and evening</option><option value="morning">Morning</option><option value="evening">Evening</option></select></label></div>'
+    + '<div class="row actions"><button class="primary">Generate report</button><button id="export-report" type="button" disabled>Download Markdown</button></div></form><article class="panel entry" id="report" hidden></article>';
+  const output = view.querySelector('#report');
+  const exportButton = view.querySelector('#export-report');
+  const form = view.querySelector('form');
+  form.oninput = () => { output.hidden = true; exportButton.disabled = true; status.textContent = ''; };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const start = values.get('start'), end = values.get('end');
+    if (start > end) { status.textContent = 'Choose an end date on or after the start date.'; return; }
+    status.textContent = '';
+    const content = report(data.entries,start,end,values.get('phase'));
+    output.hidden = false;
+    if (!content) { output.textContent = 'No entries in this date range.'; exportButton.disabled = true; return; }
+    output.replaceChildren();
+    for (const block of content.split('\n\n')) {
+      const heading = block.match(/^## ([^\n]+)$/);
+      const element = document.createElement(heading ? 'h2' : 'p');
+      element.textContent = heading ? heading[1] : block.replace(/^\*\*([^*]+)\*\*$/, '$1');
+      output.append(element);
+    }
+    exportButton.disabled = false;
+    exportButton.onclick = () => download('studio-report-' + start + '-to-' + end + '.md','# Studio Journal\n\n' + content + '\n','text/markdown');
+  };
+}
+function settings() {
+  view.innerHTML = '<h1>Settings</h1><form class="panel"><h2>Personal prompts</h2><p class="muted">Add a question you want to see at each check-in.</p>'
+    + phases.map(phase => '<label for="custom-' + phase + '">' + initialCapital(phase) + '</label><textarea id="custom-' + phase + '" name="' + phase + '">' + escapeHtml(data.prompts[phase]) + '</textarea>').join('')
+    + '<button class="primary actions">Save prompts</button></form><section class="panel"><h2>Backup and restore</h2>'
+    + '<div class="row"><button id="backup">Download JSON backup</button><button id="markdown">Export all as Markdown</button></div>'
+    + '<label for="restore">Restore from a Studio Journal backup</label><input id="restore" type="file" accept=".json,application/json"><button id="import" class="actions">Restore selected file</button></section>';
+  view.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const prompts = Object.fromEntries(phases.map(phase => [phase,form.get(phase).trim()]));
+    if (save({...data,prompts})) display('settings','Prompts saved.');
+  };
+  view.querySelector('#backup').onclick = () => download('studio-journal-' + today() + '.json', JSON.stringify(data,null,2), 'application/json');
+  view.querySelector('#markdown').onclick = () => download('studio-journal.md','# Studio Journal\n\n' + report(data.entries,'0000-01-01','9999-12-31','') + '\n','text/markdown');
+  view.querySelector('#import').onclick = async () => {
+    const file = view.querySelector('#restore').files[0];
+    if (!file) { status.textContent = 'Select a JSON backup first.'; return; }
+    try {
+      const candidate = restore(await file.text());
+      if (data.entries.length && !confirm('Replace this browser’s journal with the selected backup?')) return;
+      if (save(candidate)) display('settings', 'Backup restored.');
+    } catch (error) { status.textContent = 'Could not restore the backup. Choose a valid Studio Journal JSON file.'; }
+  };
+}
+nav.forEach(button => button.onclick = () => display(button.dataset.view));
+display('day');
+</script>
+</html>
