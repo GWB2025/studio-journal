@@ -13,9 +13,9 @@ Entries are stored in the browser on the device you use. Back up the journal in 
 
 ## Settings and optional AI
 
-Set your core context, recurring questions and default report range in **Settings**. The app works with AI off. To enable Claude, enter an Anthropic API key and model IDs. For an OpenAI-compatible service, enter the full chat completions URL, model IDs and a bearer key if required. The endpoint must allow requests from https://gwb2025.github.io. Keys last until the tab reloads and are excluded from exports.
+Set your core context, recurring questions and default report range in **Settings**. The app works with AI off. To use your ChatGPT subscription, select **ChatGPT (copy and paste, no API key)** and save. In a check-in or report, prepare and review the prompt, paste it into ChatGPT, then bring the reply back with **Use reply**. To enable Claude, enter an Anthropic API key and model IDs. For an OpenAI-compatible service, enter the full chat completions URL, model IDs and a bearer key if required. The endpoint must allow requests from https://gwb2025.github.io. Keys last until the tab reloads and are excluded from exports.
 
-AI runs when you choose **Generate AI question** or **Generate AI summary**. The selected provider receives your core context and the entries relevant to that request. A provider may charge for API calls.
+Direct API providers run when you choose **Generate AI question** or **Generate AI summary**. The selected provider receives your core context and the entries relevant to that request. A provider may charge for API calls.
 
 Use **Backups and deletion** to export entries, export prompt settings, restore a full backup or delete this browser’s journal.
 
