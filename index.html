@@ -396,11 +396,13 @@ function settings() {
     + input('morningModel','Morning model ID') + input('eveningModel','Evening model ID') + input('reportModel','Report model ID')
     + '<label for="key">API key</label><input id="key" name="key" type="password" autocomplete="off"><p id="key-status" class="muted"></p>'
     + '<button type="button" id="forget-key">Forget this tab’s key</button></div>'
-    + '</section><button class="primary">Save settings</button></form><section class="panel actions"><h2>Backups and deletion</h2>'
+    + '</section><div class="row"><button class="primary">Save settings</button><span id="settings-save-status" role="status"></span></div></form><section class="panel actions"><h2>Backups and deletion</h2>'
     + '<div class="row"><button id="backup">Download JSON backup</button><button id="markdown">Download entries as Markdown</button><button id="prompts">Download prompt settings</button></div>'
     + '<label for="restore">Restore from a Studio Journal backup</label><input id="restore" type="file" accept=".json,application/json"><div class="row actions"><button id="import">Restore selected file</button><button id="delete">Delete local journal</button></div></section>';
   const form = view.querySelector('#preferences');
   const providerInput = form.elements.provider;
+  const saveStatus = form.querySelector('#settings-save-status');
+  form.oninput = () => { saveStatus.textContent = ''; };
   const updateProvider = () => {
     const provider = providerInput.value;
     view.querySelector('#ai-fields').hidden = ['off','chatgpt'].includes(provider);
@@ -424,12 +426,16 @@ function settings() {
     updated.preset = values.preset;
     if (updated.provider === 'custom') {
       try { updated.endpoint = endpoint(updated.endpoint); }
-      catch { status.textContent = 'Enter a valid HTTPS chat completions URL without credentials or query parameters.'; return; }
+      catch { saveStatus.textContent = 'Enter a valid HTTPS chat completions URL without credentials or query parameters.'; return; }
     }
     const prompts = Object.fromEntries(phases.map(phase => [phase,values[phase].trim()]));
     if (save({...data,prompts,preferences:updated})) {
       if (values.key.trim() && ['claude','custom'].includes(updated.provider)) sessionKeys[updated.provider] = values.key.trim();
-      display('settings','Settings saved.');
+      form.elements.key.value = '';
+      updateProvider();
+      saveStatus.textContent = 'Settings saved in this browser.';
+    } else {
+      saveStatus.textContent = 'Settings could not be saved in this browser.';
     }
   };
   view.querySelector('#prompts').onclick = () => download('studio-journal-prompts.json', JSON.stringify({
