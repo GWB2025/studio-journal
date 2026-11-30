@@ -644,7 +644,7 @@ async function initialiseCloud() {
   if (client) return;
   await perform(async () => {
     const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
-    client = createClient('https://pksefqyrwnjedfnzzomp.supabase.co', 'sb_publishable_Ys-QDF8ZcadWPbfthls1DQ_KBtV3MZp');
+    client = createClient('https://poatsqyazrqygqotaajs.supabase.co', 'sb_publishable_VyHKt-_ddYwmWv2BDPL2lA_taMMIxjC');
     client.auth.onAuthStateChange((_event,session) => {
       const previousOwner = account?.id;
       if (previousOwner !== session?.user.id || _event === 'INITIAL_SESSION') showAccount(session);
